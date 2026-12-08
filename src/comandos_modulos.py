@@ -1,7 +1,7 @@
 """Comandos del shell para los Módulos 4 (E/S y archivos), 5 (seguridad) y 6 (distribuidos).
 
 ``ComandosModulos`` es una clase complementaria de ``Shell``: usa ``registrar``,
-``imprimir``, ``_entero``, ``fs``, ``seguridad`` y ``llavero``.
+``imprimir``, ``_entero``, ``fs``, ``seguridad``, ``llavero`` y ``banco``.
 """
 from __future__ import annotations
 
@@ -45,6 +45,9 @@ class ComandosModulos:
             ("firmar", self.cmd_firmar, "firmar <archivo>  Crea la firma digital <archivo>.firma"),
             ("verificar", self.cmd_verificar, "verificar <archivo>   Comprueba la firma del dueño"),
             ("virtualizacion", self.cmd_virtualizacion, "virtualizacion [instancias]   Físico vs. VM vs. contenedor"),
+            # Integración de los módulos
+            ("transferir", self.cmd_transferir, "transferir <origen> <destino> <monto>   Transferencia por todos los módulos"),
+            ("saldos", self.cmd_saldos, "saldos            Cuentas de demostración del banco"),
             # Módulo 6
             ("rpc", self.cmd_rpc, "rpc [transferencias] [perdida_%] [log]   RPC con red no confiable"),
             ("red_segura", self.cmd_red_segura, "red_segura        Cifrado, integridad y anti-repetición"),
@@ -235,6 +238,16 @@ class ComandosModulos:
     def cmd_virtualizacion(self, args: list[str]) -> None:
         self.imprimir(reporte_virtualizacion(comparar_virtualizacion(self._opcional(args, 0, 20, "instancias"))))
 
+    # -- integración ------------------------------------------------------
+    def cmd_transferir(self, args: list[str]) -> None:
+        if len(args) != 3:
+            self._uso("transferir <origen> <destino> <monto>")
+            return
+        self.banco.transferir(args[0], args[1], self._entero(args[2], "monto"), self.imprimir)
+
+    def cmd_saldos(self, args: list[str]) -> None:
+        self.imprimir(self.banco.saldos_texto())
+
     # -- distribuidos -----------------------------------------------------
     def cmd_rpc(self, args: list[str]) -> None:
         ver_log = bool(args) and args[-1] == "log"
@@ -259,4 +272,4 @@ class ComandosModulos:
         for linea in r.log:
             self.imprimir(linea)
         self.imprimir(f"central (proceso {r.pid_central}) atendió {r.mensajes} mensajes cifrados de "
-                      f"{len(r.pids_sucursales)} procesos distintos; total depositado: {r.total}")
+                      f"{len(r.pids_sucursales)} procesos distintos; total depositado: S/ {r.total}")

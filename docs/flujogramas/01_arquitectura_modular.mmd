@@ -4,26 +4,44 @@ flowchart TB
     subgraph UM["Modo usuario"]
         MAIN["main.py<br/>punto de entrada, UTF-8"]
         SHELL["shell.py<br/>Shell CLI y tabla de comandos"]
-        SFS["SistemaArchivosSimulado<br/>ls, mkdir, cd, pwd"]
+        CMDS["comandos_modulos.py<br/>comandos de los Módulos 4 a 6"]
     end
 
     subgraph KM["Núcleo simulado kernel"]
         PROC["procesos.py<br/>PCB, 5 estados, GestorProcesos"]
         PLAN["planificador.py<br/>FCFS, SJF, RR, Prioridad"]
-        SINC["sincronizacion.py<br/>Productor-Consumidor, Filósofos"]
-        MEM["memoria.py<br/>GestorMemoriaContigua, GestorPaginacion"]
         DEMO["demo_hilos.py<br/>fork vs threading"]
+        SINC["sincronizacion.py<br/>Productor-Consumidor, Filósofos,<br/>Lectores-Escritores"]
+        MEM["memoria.py<br/>contigua, paginación, reemplazo"]
+        ES["entrada_salida.py<br/>sondeo, interrupciones, DMA, búfer"]
+        ARC["archivos.py<br/>disco, asignación, permisos"]
+        SEG["seguridad.py<br/>usuarios, auditoría, cifrado"]
+        VIR["virtualizacion.py<br/>físico, VM, contenedor"]
+        DIST["distribuido.py<br/>RPC, Lamport, procesos"]
+        BANCO["banco.py<br/>transferencia integrada"]
     end
 
     USR -->|"escribe comandos"| SHELL
     MAIN -->|"Shell.ejecutar"| SHELL
-    SHELL --> SFS
+    SHELL --- CMDS
     SHELL -->|"crear, fork, exec, kill, despachar"| PROC
     SHELL -->|"planificar"| PLAN
-    SHELL -->|"simular_productor, simular_filosofos"| SINC
-    SHELL -->|"asignar, liberar, traducir, memoria"| MEM
     SHELL -->|"hilos"| DEMO
+    SHELL -->|"simular_productor, simular_filosofos"| SINC
+    SHELL -->|"asignar, traducir, reemplazo"| MEM
+    CMDS -->|"es, bitacora"| ES
+    CMDS -->|"escribir, cat, chmod, disco"| ARC
+    CMDS -->|"login, cifrar, auditoria"| SEG
+    CMDS -->|"virtualizacion"| VIR
+    CMDS -->|"rpc, red_segura, nodos"| DIST
     PLAN -->|"lee llegada, rafaga, prioridad"| PROC
     MEM -->|"traducir_direccion acepta Proceso"| PROC
     SHELL -->|"kill libera memoria"| MEM
+    SEG -->|"identidad en sesión"| ARC
+    CMDS -->|"transferir, saldos"| BANCO
+    BANCO --> PROC
+    BANCO --> MEM
+    BANCO --> ARC
+    BANCO --> SEG
+    BANCO --> DIST
     SHELL -.->|"errores capturados: error: ..."| USR

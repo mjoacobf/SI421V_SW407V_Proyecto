@@ -303,6 +303,18 @@ class SistemaArchivos:
         previo.tamano = len(contenido)
         return previo
 
+    def anexar_bitacora(self, linea: str, nombre: str, grupo: str) -> None:
+        """Escritura del *núcleo* en /var: el usuario en sesión no necesita (ni obtiene) permisos.
+
+        El archivo queda como ``root:<grupo>`` 640, así que solo ese grupo y root lo leen.
+        """
+        identidad, ruta = self.identidad, self.ruta
+        self.identidad, self.ruta = ROOT, ["var"]
+        try:
+            self.escribir(nombre, (linea + "\n").encode(), anexar=True).grupo = grupo
+        finally:
+            self.identidad, self.ruta = identidad, ruta
+
     def leer(self, nombre: str) -> bytes:
         archivo = self._archivo(nombre)
         self._exigir(archivo, "r", nombre)

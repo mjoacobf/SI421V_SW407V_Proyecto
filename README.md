@@ -27,9 +27,31 @@ Por lo tanto, la decisión técnica ha sido construir **"NexusOS-Sim"**: un simu
 
 **Conclusión:** Al final del proyecto, NexusBank tendrá un reporte fundamentado en datos cuantitativos generados por nuestro simulador en Python, determinando exactamente qué algoritmos debe adoptar el nuevo SO de sus servidores centrales para garantizar rapidez, coherencia y seguridad a sus millones de clientes.
 
----
-
 ## 4. Requisitos y Entorno
 * **Python**: 3.10 o superior
 * **Control de versiones**: Git & GitHub
 
+## 5. Estado del simulador (Módulos 1 a 6)
+
+| Módulo | Archivo(s) en `src/` | Problema de NexusBank que atiende |
+|---|---|---|
+| 1. Procesos, hilos y planificación | `procesos.py`, `planificador.py`, `demo_hilos.py` | Efecto convoy |
+| 2. Sincronización | `sincronizacion.py` | Condiciones de carrera (incluye lectores-escritores sobre un saldo) |
+| 3. Memoria | `memoria.py` | Colapso de RAM y reemplazo ineficiente |
+| 4. E/S y archivos | `entrada_salida.py`, `archivos.py` | Bitácora lenta y archivos sin permisos |
+| 5. Seguridad y virtualización | `seguridad.py`, `virtualizacion.py` | Control de acceso y cifrado |
+| 6. Sistemas distribuidos | `distribuido.py` | Comunicación sucursales–central |
+| Integración | `banco.py` | Una transferencia (`transferir`) que recorre los módulos 1 a 6 |
+
+### Cómo ejecutarlo
+
+Requiere Python 3.10 o superior.
+
+```bash
+pip install -r requirements.txt
+python src/main.py                        # escribir help para ver los comandos
+python -m unittest discover -s tests      # 94 pruebas
+```
+
+Documentación: [guía de demostración](docs/GUIA_DEMOSTRACION.md), [flujogramas](docs/flujogramas/README.md) e
+implementación por fase (`docs/IMPLEMENTATIONS_FASE_*.md`).

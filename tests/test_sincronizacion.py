@@ -4,7 +4,7 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from sincronizacion import filosofos, productor_consumidor  # noqa: E402
+from sincronizacion import filosofos, lectores_escritores, productor_consumidor  # noqa: E402
 
 
 class TestSincronizacion(unittest.TestCase):
@@ -32,6 +32,19 @@ class TestSincronizacion(unittest.TestCase):
     def test_filosofos_parametros_invalidos(self):
         with self.assertRaises(ValueError):
             filosofos(n=1)
+
+    def test_lectores_escritores_inseguro_pierde_un_retiro(self):
+        for _ in range(3):
+            r = lectores_escritores(seguro=False)
+            self.assertFalse(r.correcto)
+            self.assertEqual((r.esperado, r.final), (500, 800))
+
+    def test_lectores_escritores_seguro(self):
+        for _ in range(5):
+            r = lectores_escritores(seguro=True)
+            self.assertTrue(r.correcto)
+            self.assertEqual(r.final, 500)
+            self.assertEqual(len(r.lecturas), 3)
 
 
 if __name__ == "__main__":

@@ -45,3 +45,4 @@ Cubre las Semanas 5 y 6 del [PLAN_IMPLEMENTACIÓN_1](PLAN_IMPLEMENTACIÓN_1.md).
 * El plan no incluye aún reemplazo de páginas (FIFO/LRU/Óptimo, Módulo 3 de la propuesta, semana 7) ni memoria virtual con fallos de página; son el siguiente paso natural.
 * Una corrección durante la fase: una prueba de paginación tenía mal calculados los marcos esperados (error del test, no del código).
 * Actualización 13-10-2026: los mapas de memoria y reportes del planificador ahora indican unidades (B y ms) y hay 2 pruebas más (40 en total); ver [IMPLEMENTATIONS_OBSERVACIONES_13-10-2026](IMPLEMENTATIONS_OBSERVACIONES_13-10-2026.md).
+* Estado posterior: el reemplazo de páginas se implementó en `memoria.py` (comando `reemplazo`) y los Módulos 4 a 6 en las Fases [4](IMPLEMENTATIONS_FASE_4.md), [5](IMPLEMENTATIONS_FASE_5.md) y [6](IMPLEMENTATIONS_FASE_6.md).

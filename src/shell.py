@@ -11,6 +11,7 @@ import sys
 from typing import Callable, TextIO
 
 from archivos import DiscoSimulado, Directorio, PermisoDenegado, SistemaArchivos
+from banco import Banco
 from comandos_modulos import ComandosModulos
 from demo_hilos import demo_fork, demo_hilos
 from memoria import (ALGORITMOS_REEMPLAZO, ErrorMemoria, GestorMemoriaContigua, GestorPaginacion,
@@ -18,11 +19,14 @@ from memoria import (ALGORITMOS_REEMPLAZO, ErrorMemoria, GestorMemoriaContigua, 
 from planificador import Planificador
 from procesos import Estado, GestorProcesos
 from seguridad import ErrorSeguridad, GestorSeguridad, Llavero
-from sincronizacion import filosofos, productor_consumidor
+from sincronizacion import filosofos, lectores_escritores, productor_consumidor
 
 TAM_MEMORIA_CONTIGUA = 1000   # bytes (B) de la RAM con particiones variables
 NUM_MARCOS = 16               # RAM paginada: 16 marcos x 256 bytes
 TAM_PAGINA = 256
+# comandos que cambian procesos o memoria: el usuario "invitado" no puede usarlos
+REQUIEREN_SESION = frozenset({"crear", "fork", "exec", "kill", "despachar", "expropiar",
+                              "bloquear", "desbloquear", "asignar", "liberar"})
 BLOQUES_DISCO = 128           # disco simulado: 128 bloques x 128 bytes
 TAM_BLOQUE = 128
 
@@ -43,6 +47,7 @@ class Shell(ComandosModulos):
         self.gestor = GestorProcesos()
         self.mem_contigua = GestorMemoriaContigua(TAM_MEMORIA_CONTIGUA)
         self.mem_paginada = GestorPaginacion(NUM_MARCOS, TAM_PAGINA)
+        self.banco = Banco(self.gestor, self.mem_paginada, self.fs, self.seguridad)
         self._registrar_comandos_base()
         self._registrar_comandos_procesos()
         self._registrar_comandos_sincronizacion()
@@ -151,9 +156,11 @@ class Shell(ComandosModulos):
     def cmd_planificar(self, args: list[str]) -> None:
         algoritmo = args[0] if args else "todos"
         quantum = self._entero(args[1], "quantum") if len(args) > 1 else 2
-        procesos = [p for p in self.gestor.listar() if p.estado is not Estado.TERMINADO]
+        # solo compiten por la CPU los procesos que no terminaron ni esperan E/S
+        procesos = [p for p in self.gestor.listar()
+                    if p.estado not in (Estado.TERMINADO, Estado.BLOQUEADO)]
         if not procesos:
-            self.imprimir("no hay procesos para planificar (usa 'crear')")
+            self.imprimir("no hay procesos para planificar (usa 'crear' o 'desbloquear')")
             return
         plan = Planificador(procesos)
         if algoritmo == "todos":
@@ -175,6 +182,8 @@ class Shell(ComandosModulos):
                        "simular_productor [productores] [consumidores] [items] [capacidad]")
         self.registrar("simular_filosofos", self.cmd_filosofos,
                        "simular_filosofos [asimetrico|ingenuo]   Cena de filósofos")
+        self.registrar("simular_lectores", self.cmd_lectores,
+                       "simular_lectores [seguro|inseguro]   Retiros y consultas sobre un saldo")
 
     def cmd_productor(self, args: list[str]) -> None:
         valores = [self._entero(a, "argumento") for a in args[:4]]
@@ -186,6 +195,13 @@ class Shell(ComandosModulos):
             self.imprimir("uso: simular_filosofos [asimetrico|ingenuo]")
             return
         filosofos(asimetrico=(modo == "asimetrico"), log=self.imprimir)
+
+    def cmd_lectores(self, args: list[str]) -> None:
+        modo = args[0] if args else "seguro"
+        if modo not in ("seguro", "inseguro"):
+            self.imprimir("uso: simular_lectores [seguro|inseguro]")
+            return
+        lectores_escritores(seguro=(modo == "seguro"), log=self.imprimir)
 
     # -- memoria ----------------------------------------------------------
     def _registrar_comandos_memoria(self) -> None:
@@ -308,6 +324,8 @@ class Shell(ComandosModulos):
             self.imprimir(f"{nombre}: comando no encontrado (escribe 'help')")
             return
         try:
+            if nombre in REQUIEREN_SESION and self.fs.identidad.usuario == "invitado":
+                raise PermisoDenegado(f"permiso denegado: inicia sesión para usar '{nombre}'")
             self.comandos[nombre][0](args)
         except PermisoDenegado as e:
             self.seguridad.registrar(nombre, False, "permiso denegado")

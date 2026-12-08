@@ -163,6 +163,11 @@ _OAEP = padding.OAEP(mgf=padding.MGF1(hashes.SHA256()), algorithm=hashes.SHA256(
 _PSS = padding.PSS(mgf=padding.MGF1(hashes.SHA256()), salt_length=32)
 
 
+def clave_aleatoria() -> bytes:
+    """Clave AES-256 nueva (la usa el canal entre sucursal y central)."""
+    return AESGCM.generate_key(bit_length=256)
+
+
 class Llavero:
     """Claves de cada usuario (se generan la primera vez que se necesitan)."""
 

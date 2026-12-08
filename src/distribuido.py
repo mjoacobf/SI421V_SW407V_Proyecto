@@ -224,7 +224,7 @@ def reporte_rpc(resultados: list[ResultadoRPC]) -> str:
         lineas.append(f"{nombre:<16}{r.confirmadas:>9}{r.ejecuciones:>9}{r.duplicadas:>9}{r.mensajes:>10}"
                       f"{r.latencia_promedio_ms:>11.1f}{r.saldo_correcto - r.saldo_final:>11}")
     lineas.append("Leyenda: DUPLIC. = transferencias aplicadas de más, LAT. = latencia promedio por llamada, "
-                  "DESCUADRE = dinero cobrado de más (unidades monetarias)")
+                  "DESCUADRE = dinero cobrado de más, en soles (S/)")
     return "\n".join(lineas)
 
 
@@ -299,7 +299,7 @@ def demo_nodos(sucursales: int = 3, mensajes: int = 2, timeout_s: float = 20.0) 
                 if ronda == 0:
                     pids.append(pedido["pid"])
                 log.append(f"L={marca:<3} central <- {pedido['sucursal']} (proceso {pedido['pid']}): "
-                           f"depósito #{pedido['n']} de {pedido['monto']}")
+                           f"depósito #{pedido['n']} de S/ {pedido['monto']}")
                 conexion.send_bytes(canal.sellar({"ok": True, "reloj": reloj.evento()}))
     finally:
         for conexion, proceso in hijos:
