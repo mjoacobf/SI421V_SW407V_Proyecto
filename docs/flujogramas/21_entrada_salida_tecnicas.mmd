@@ -1,0 +1,17 @@
+flowchart TD
+    INI(("Inicio")) --> A["es bytes dispositivo"]
+    A --> B["palabras = techo de bytes / 4"]
+    B --> T{"¿técnica?"}
+    T -- "sondeo" --> S["CPU espera en bucle cada palabra<br/>y la copia<br/>CPU ocupada = todo el tiempo"]
+    T -- "interrupciones" --> I["CPU libre mientras el dispositivo trabaja<br/>por palabra: interrupción 5 µs + copia 1 µs"]
+    T -- "DMA" --> D["CPU programa el controlador 10 µs<br/>una interrupción por bloque de 4096 B"]
+    S --> R["Calcular tiempo total, CPU ocupada,<br/>CPU libre e interrupciones"]
+    I --> R
+    D --> R
+    R --> P["Imprimir tabla en ms por dispositivo"]
+    P --> FIN(("Fin"))
+
+    classDef inicio fill:#2e7d32,stroke:#1b5e20,color:#ffffff
+    classDef fin fill:#c62828,stroke:#7f0000,color:#ffffff
+    class INI inicio
+    class FIN fin

@@ -1,0 +1,21 @@
+flowchart TD
+    INI(("Inicio")) --> A["Operación sobre un archivo o directorio"]
+    A --> R{"¿usuario es root?"}
+    R -- "Sí" --> OK["Permitir"]
+    R -- "No" --> D{"¿es el dueño?"}
+    D -- "Sí" --> U["Usar bits del dueño"]
+    D -- "No" --> G{"¿mismo grupo?"}
+    G -- "Sí" --> GB["Usar bits del grupo"]
+    G -- "No" --> O["Usar bits de otros"]
+    U --> B{"¿bit r, w o x requerido activo?"}
+    GB --> B
+    O --> B
+    B -- "Sí" --> OK
+    B -- "No" --> NO["PermisoDenegado<br/>registrar en la auditoría"]
+    OK --> FIN(("Fin"))
+    NO --> FIN
+
+    classDef inicio fill:#2e7d32,stroke:#1b5e20,color:#ffffff
+    classDef fin fill:#c62828,stroke:#7f0000,color:#ffffff
+    class INI inicio
+    class FIN fin

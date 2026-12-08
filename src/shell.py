@@ -10,6 +10,8 @@ import shlex
 import sys
 from typing import Callable, TextIO
 
+from archivos import DiscoSimulado, SistemaArchivos
+from comandos_modulos import ComandosModulos
 from demo_hilos import demo_fork, demo_hilos
 from memoria import (ALGORITMOS_REEMPLAZO, ErrorMemoria, GestorMemoriaContigua, GestorPaginacion,
                      reemplazo_paginas, reporte_reemplazo)
@@ -17,65 +19,20 @@ from planificador import Planificador
 from procesos import Estado, GestorProcesos
 from sincronizacion import filosofos, productor_consumidor
 
-PROMPT = "nexus@sim"
 TAM_MEMORIA_CONTIGUA = 1000   # bytes (B) de la RAM con particiones variables
 NUM_MARCOS = 16               # RAM paginada: 16 marcos x 256 bytes
 TAM_PAGINA = 256
+BLOQUES_DISCO = 128           # disco simulado: 128 bloques x 128 bytes
+TAM_BLOQUE = 128
 
 
-class ErrorSistemaArchivos(Exception):
-    """Error al operar sobre el sistema de archivos simulado."""
-
-
-class SistemaArchivosSimulado:
-    """Árbol de directorios en memoria (solo directorios, sin contenido)."""
-
-    def __init__(self) -> None:
-        self.raiz: dict = {}
-        self.ruta: list[str] = []
-        for d in ("bin", "home", "var", "tmp"):
-            self.raiz[d] = {}
-
-    def _dir_actual(self) -> dict:
-        nodo = self.raiz
-        for parte in self.ruta:
-            nodo = nodo[parte]
-        return nodo
-
-    @property
-    def pwd(self) -> str:
-        return "/" + "/".join(self.ruta)
-
-    def ls(self) -> list[str]:
-        return sorted(self._dir_actual())
-
-    def mkdir(self, nombre: str) -> None:
-        if not nombre or "/" in nombre:
-            raise ErrorSistemaArchivos(f"nombre inválido: '{nombre}'")
-        actual = self._dir_actual()
-        if nombre in actual:
-            raise ErrorSistemaArchivos(f"'{nombre}' ya existe")
-        actual[nombre] = {}
-
-    def cd(self, destino: str) -> None:
-        if destino == "/":
-            self.ruta = []
-        elif destino == "..":
-            if self.ruta:
-                self.ruta.pop()
-        elif destino in self._dir_actual():
-            self.ruta.append(destino)
-        else:
-            raise ErrorSistemaArchivos(f"no existe el directorio '{destino}'")
-
-
-class Shell:
+class Shell(ComandosModulos):
     """Bucle interactivo REPL del simulador."""
 
     def __init__(self, entrada: TextIO | None = None, salida: TextIO | None = None) -> None:
         self.entrada = entrada or sys.stdin
         self.salida = salida or sys.stdout
-        self.fs = SistemaArchivosSimulado()
+        self.fs = SistemaArchivos(DiscoSimulado(BLOQUES_DISCO, TAM_BLOQUE))
         self.activo = True
         # nombre -> (función, ayuda). Las fases siguientes agregan comandos aquí.
         self.comandos: dict[str, tuple[Callable[[list[str]], None], str]] = {}
@@ -86,6 +43,7 @@ class Shell:
         self._registrar_comandos_procesos()
         self._registrar_comandos_sincronizacion()
         self._registrar_comandos_memoria()
+        self._registrar_comandos_modulos()
 
     # -- utilidades -------------------------------------------------------
     def imprimir(self, texto: str = "") -> None:
@@ -98,7 +56,7 @@ class Shell:
         self.registrar("help", self.cmd_help, "help              Muestra esta ayuda")
         self.registrar("clear", self.cmd_clear, "clear             Limpia la pantalla")
         self.registrar("exit", self.cmd_exit, "exit              Apaga el simulador")
-        self.registrar("ls", self.cmd_ls, "ls                Lista el directorio actual")
+        self.registrar("ls", self.cmd_ls, "ls [-l]           Lista el directorio actual")
         self.registrar("mkdir", self.cmd_mkdir, "mkdir <nombre>     Crea un directorio simulado")
         self.registrar("cd", self.cmd_cd, "cd <dir>           Cambia de directorio (.. y / soportados)")
         self.registrar("pwd", self.cmd_pwd, "pwd               Muestra el directorio actual")
@@ -301,8 +259,11 @@ class Shell:
         self.activo = False
 
     def cmd_ls(self, args: list[str]) -> None:
-        for nombre in self.fs.ls():
-            self.imprimir(nombre + "/")
+        if args not in ([], ["-l"]):
+            self.imprimir("uso: ls [-l]")
+            return
+        for linea in (self.fs.ls_largo() if args else self.fs.ls()):
+            self.imprimir(linea)
 
     def cmd_mkdir(self, args: list[str]) -> None:
         if len(args) != 1:
@@ -318,6 +279,10 @@ class Shell:
 
     def cmd_pwd(self, args: list[str]) -> None:
         self.imprimir(self.fs.pwd)
+
+    def _usuario_prompt(self) -> str:
+        # la consola de arranque (root) conserva el prompt original "nexus"
+        return "nexus" if self.fs.identidad.es_root else self.fs.identidad.usuario
 
     # -- bucle principal --------------------------------------------------
     def ejecutar_linea(self, linea: str) -> None:
@@ -340,7 +305,7 @@ class Shell:
     def ejecutar(self) -> None:
         self.imprimir("NexusOS-Sim v0.1 — escribe 'help' para ver los comandos.")
         while self.activo:
-            self.salida.write(f"{PROMPT}:{self.fs.pwd}$ ")
+            self.salida.write(f"{self._usuario_prompt()}@sim:{self.fs.pwd}$ ")
             self.salida.flush()
             linea = self.entrada.readline()
             if linea == "":  # EOF
