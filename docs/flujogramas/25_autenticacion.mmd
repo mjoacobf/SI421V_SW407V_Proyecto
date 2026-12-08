@@ -1,0 +1,21 @@
+flowchart TD
+    INI(("Inicio")) --> A["login usuario clave"]
+    A --> B{"¿cuenta bloqueada?"}
+    B -- "Sí" --> BE["Rechazar: cuenta bloqueada"]
+    B -- "No" --> H["Derivar PBKDF2-HMAC-SHA256<br/>con la sal del usuario"]
+    H --> C{"¿usuario existe y resumen coincide?"}
+    C -- "No" --> F["Sumar un fallo"]
+    F --> T{"¿3 fallos y no es root?"}
+    T -- "Sí" --> BL["Bloquear la cuenta"]
+    T -- "No" --> ER["Error: usuario o clave incorrectos"]
+    BL --> ER
+    C -- "Sí" --> S["Reiniciar fallos y abrir sesión<br/>el sistema de archivos usa esa identidad"]
+    S --> AU["Registrar el evento en la auditoría"]
+    ER --> AU
+    BE --> AU
+    AU --> FIN(("Fin"))
+
+    classDef inicio fill:#2e7d32,stroke:#1b5e20,color:#ffffff
+    classDef fin fill:#c62828,stroke:#7f0000,color:#ffffff
+    class INI inicio
+    class FIN fin

@@ -1,0 +1,3 @@
+# Dependencias de NexusOS-Sim (Python >= 3.10)
+# Solo los Módulos 5 y 6 usan una librería externa; el resto es biblioteca estándar.
+cryptography>=42

@@ -10,13 +10,14 @@ import shlex
 import sys
 from typing import Callable, TextIO
 
-from archivos import DiscoSimulado, SistemaArchivos
+from archivos import DiscoSimulado, Directorio, PermisoDenegado, SistemaArchivos
 from comandos_modulos import ComandosModulos
 from demo_hilos import demo_fork, demo_hilos
 from memoria import (ALGORITMOS_REEMPLAZO, ErrorMemoria, GestorMemoriaContigua, GestorPaginacion,
                      reemplazo_paginas, reporte_reemplazo)
 from planificador import Planificador
 from procesos import Estado, GestorProcesos
+from seguridad import ErrorSeguridad, GestorSeguridad, Llavero
 from sincronizacion import filosofos, productor_consumidor
 
 TAM_MEMORIA_CONTIGUA = 1000   # bytes (B) de la RAM con particiones variables
@@ -33,6 +34,9 @@ class Shell(ComandosModulos):
         self.entrada = entrada or sys.stdin
         self.salida = salida or sys.stdout
         self.fs = SistemaArchivos(DiscoSimulado(BLOQUES_DISCO, TAM_BLOQUE))
+        self.seguridad = GestorSeguridad()
+        self.llavero = Llavero()
+        self._crear_directorios_personales()
         self.activo = True
         # nombre -> (función, ayuda). Las fases siguientes agregan comandos aquí.
         self.comandos: dict[str, tuple[Callable[[list[str]], None], str]] = {}
@@ -44,6 +48,12 @@ class Shell(ComandosModulos):
         self._registrar_comandos_sincronizacion()
         self._registrar_comandos_memoria()
         self._registrar_comandos_modulos()
+
+    def _crear_directorios_personales(self) -> None:
+        home = self.fs.raiz.hijos["home"]
+        for u in self.seguridad.usuarios.values():
+            if u.nombre != "root":
+                home.hijos[u.nombre] = Directorio(u.nombre, u.grupo, 0o750)
 
     # -- utilidades -------------------------------------------------------
     def imprimir(self, texto: str = "") -> None:
@@ -299,6 +309,11 @@ class Shell(ComandosModulos):
             return
         try:
             self.comandos[nombre][0](args)
+        except PermisoDenegado as e:
+            self.seguridad.registrar(nombre, False, "permiso denegado")
+            self.imprimir(f"error: {e}")
+        except ErrorSeguridad as e:
+            self.imprimir(f"error: {e}")
         except Exception as e:  # el shell (modo usuario) nunca debe caerse por un error del kernel
             self.imprimir(f"error: {e}")
 

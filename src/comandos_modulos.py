@@ -1,12 +1,17 @@
-"""Comandos del shell para los Módulos 4 (E/S y archivos).
+"""Comandos del shell para los Módulos 4 (E/S y archivos) y 5 (seguridad).
 
 ``ComandosModulos`` es una clase complementaria de ``Shell``: usa ``registrar``,
-``imprimir``, ``_entero`` y ``fs``.
+``imprimir``, ``_entero``, ``fs``, ``seguridad`` y ``llavero``.
 """
 from __future__ import annotations
 
+import getpass
+import sys
+
 from archivos import METODOS, comparar_asignacion, reporte_asignacion
 from entrada_salida import (DISPOSITIVOS, comparar_bitacora, comparar_es, reporte_bitacora, reporte_es)
+from seguridad import MODOS_CIFRADO
+from virtualizacion import comparar_virtualizacion, reporte_virtualizacion
 
 
 class ComandosModulos:
@@ -19,12 +24,26 @@ class ComandosModulos:
             ("rm", self.cmd_rm, "rm <nombre>        Borra un archivo o directorio vacío"),
             ("stat", self.cmd_stat, "stat <nombre>      Dueño, permisos y bloques"),
             ("chmod", self.cmd_chmod, "chmod <octal> <nombre>   Cambia permisos (p. ej. 640)"),
+            ("chown", self.cmd_chown, "chown <usuario> <nombre>   Cambia el dueño (root)"),
             ("disco", self.cmd_disco, "disco             Mapa de bloques del disco simulado"),
             ("metodo", self.cmd_metodo, "metodo [contigua|enlazada|indexada]   Método de asignación por defecto"),
             ("asignacion", self.cmd_asignacion, "asignacion [tamano_B]   Compara los métodos de asignación"),
             # Módulo 4: E/S
             ("es", self.cmd_es, "es [bytes] [lento|rapido]   Sondeo vs. interrupciones vs. DMA"),
             ("bitacora", self.cmd_bitacora, "bitacora [registros] [bufer_B]   Efecto del buffering en los logs"),
+            # Módulo 5
+            ("login", self.cmd_login, "login <usuario> [clave]   Inicia sesión"),
+            ("logout", self.cmd_logout, "logout            Cierra sesión (queda como invitado)"),
+            ("whoami", self.cmd_whoami, "whoami            Usuario y grupo actuales"),
+            ("usuarios", self.cmd_usuarios, "usuarios          Lista de usuarios"),
+            ("useradd", self.cmd_useradd, "useradd <usuario> <grupo> <clave>   Crea un usuario (root)"),
+            ("habilitar", self.cmd_habilitar, "habilitar <usuario>   Desbloquea una cuenta (root)"),
+            ("auditoria", self.cmd_auditoria, "auditoria         Bitácora de seguridad (root o auditoria)"),
+            ("cifrar", self.cmd_cifrar, "cifrar <archivo> [simetrico|asimetrico]   Crea <archivo>.enc"),
+            ("descifrar", self.cmd_descifrar, "descifrar <archivo.enc>   Muestra el contenido original"),
+            ("firmar", self.cmd_firmar, "firmar <archivo>  Crea la firma digital <archivo>.firma"),
+            ("verificar", self.cmd_verificar, "verificar <archivo>   Comprueba la firma del dueño"),
+            ("virtualizacion", self.cmd_virtualizacion, "virtualizacion [instancias]   Físico vs. VM vs. contenedor"),
         ):
             self.registrar(nombre, funcion, ayuda)
 
@@ -78,6 +97,18 @@ class ComandosModulos:
             self._uso("chmod <octal> <nombre>")
             return
         self.fs.chmod(*args)
+        self.seguridad.registrar("chmod", True, f"{args[0]} {args[1]}")
+
+    def cmd_chown(self, args: list[str]) -> None:
+        if len(args) != 2:
+            self._uso("chown <usuario> <nombre>")
+            return
+        usuario = self.seguridad.usuarios.get(args[0])
+        if usuario is None:
+            self.imprimir(f"no existe el usuario '{args[0]}'")
+            return
+        self.fs.chown(usuario.nombre, usuario.grupo, args[1])
+        self.seguridad.registrar("chown", True, f"{args[0]} {args[1]}")
 
     def cmd_disco(self, args: list[str]) -> None:
         self.imprimir(self.fs.mapa_disco())
@@ -111,3 +142,90 @@ class ComandosModulos:
         if registros > 1_000_000:
             raise ValueError("use como máximo 1000000 registros")
         self.imprimir(reporte_bitacora(comparar_bitacora(registros, tam_bufer=bufer)))
+
+    # -- seguridad --------------------------------------------------------
+    def cmd_login(self, args: list[str]) -> None:
+        if not 1 <= len(args) <= 2:
+            self._uso("login <usuario> [clave]")
+            return
+        if len(args) == 2:
+            clave = args[1]
+        elif self.entrada is sys.stdin and sys.stdin.isatty():
+            clave = getpass.getpass("clave: ")
+        else:
+            self._uso("login <usuario> <clave>")
+            return
+        self.fs.identidad = self.seguridad.autenticar(args[0], clave)
+        self.fs.ruta = []
+        self.imprimir(f"sesión iniciada: {self.fs.identidad.usuario} ({self.fs.identidad.grupo})")
+
+    def cmd_logout(self, args: list[str]) -> None:
+        self.fs.identidad = self.seguridad.cerrar_sesion()
+        self.fs.ruta = []
+        self.imprimir("sesión cerrada; ahora eres 'invitado'")
+
+    def cmd_whoami(self, args: list[str]) -> None:
+        self.imprimir(f"{self.fs.identidad.usuario} (grupo {self.fs.identidad.grupo})")
+
+    def cmd_usuarios(self, args: list[str]) -> None:
+        self.imprimir(self.seguridad.usuarios_texto())
+
+    def cmd_useradd(self, args: list[str]) -> None:
+        if len(args) != 3:
+            self._uso("useradd <usuario> <grupo> <clave>")
+            return
+        self.seguridad.crear_usuario(*args)
+        self.imprimir(f"usuario '{args[0]}' creado")
+
+    def cmd_habilitar(self, args: list[str]) -> None:
+        if len(args) != 1:
+            self._uso("habilitar <usuario>")
+            return
+        self.seguridad.habilitar(args[0])
+        self.imprimir(f"cuenta '{args[0]}' habilitada")
+
+    def cmd_auditoria(self, args: list[str]) -> None:
+        self.imprimir(self.seguridad.auditoria_texto())
+
+    def cmd_cifrar(self, args: list[str]) -> None:
+        modo = args[1] if len(args) == 2 else "simetrico"
+        if not 1 <= len(args) <= 2 or modo not in MODOS_CIFRADO:
+            self._uso("cifrar <archivo> [simetrico|asimetrico]")
+            return
+        sobre = self.llavero.cifrar(self.fs.leer(args[0]), self.fs.identidad.usuario, modo)
+        destino = args[0] + ".enc"
+        self.fs.escribir(destino, sobre, "indexada")
+        self.seguridad.registrar("cifrar", True, f"{args[0]} ({modo})")
+        self.imprimir(f"{destino}: {len(sobre)} B cifrados ({modo}) para {self.fs.identidad.usuario}")
+
+    def cmd_descifrar(self, args: list[str]) -> None:
+        if len(args) != 1:
+            self._uso("descifrar <archivo.enc>")
+            return
+        claro = self.llavero.descifrar(self.fs.leer(args[0]), self.fs.identidad.usuario)
+        self.seguridad.registrar("descifrar", True, args[0])
+        self.imprimir(claro.decode(errors="replace"))
+
+    def cmd_firmar(self, args: list[str]) -> None:
+        if len(args) != 1:
+            self._uso("firmar <archivo>")
+            return
+        usuario = self.fs.identidad.usuario
+        firma = self.llavero.firmar(self.fs.leer(args[0]), usuario)
+        contenido = usuario.encode() + b"\n" + firma.hex().encode()
+        self.fs.escribir(args[0] + ".firma", contenido, "indexada")
+        self.seguridad.registrar("firmar", True, args[0])
+        self.imprimir(f"{args[0]}.firma: firmado por {usuario} (RSA-PSS)")
+
+    def cmd_verificar(self, args: list[str]) -> None:
+        if len(args) != 1:
+            self._uso("verificar <archivo>")
+            return
+        datos = self.fs.leer(args[0])
+        usuario, firma = self.fs.leer(args[0] + ".firma").decode().split("\n", 1)
+        valida = self.llavero.verificar(datos, bytes.fromhex(firma), usuario)
+        self.seguridad.registrar("verificar", valida, args[0])
+        self.imprimir(f"firma de {usuario}: " + ("VÁLIDA" if valida else "INVÁLIDA (el archivo cambió)"))
+
+    def cmd_virtualizacion(self, args: list[str]) -> None:
+        self.imprimir(reporte_virtualizacion(comparar_virtualizacion(self._opcional(args, 0, 20, "instancias"))))

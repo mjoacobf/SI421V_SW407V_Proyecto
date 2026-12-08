@@ -32,6 +32,17 @@ class TestShell(unittest.TestCase):
     def test_comando_desconocido(self):
         self.assertIn("comando no encontrado", correr("foo", "exit"))
 
+    def test_archivos_y_permisos(self):
+        out = correr('cd var', 'escribir log "tx 1"', "login ana Ana#2026", "cd var", "cat log", "exit")
+        self.assertIn("permiso denegado", out)
+        self.assertIn("ana@sim:/var$", out)
+
+    def test_cifrado_desde_el_shell(self):
+        out = correr("login ana Ana#2026", "cd home", "cd ana", 'escribir s "saldo 1500"',
+                     "cifrar s asimetrico", "descifrar s.enc", "firmar s", "verificar s", "exit")
+        self.assertIn("saldo 1500", out)
+        self.assertIn("VÁLIDA", out)
+
 
 if __name__ == "__main__":
     unittest.main()
