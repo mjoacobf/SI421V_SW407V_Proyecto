@@ -1,0 +1,22 @@
+flowchart TD
+    INI(("Inicio")) --> A["Sucursal llama transferir<br/>con un id de pedido"]
+    A --> E["Enviar pedido, reloj de Lamport + 1"]
+    E --> P{"¿se perdió el pedido?"}
+    P -- "Sí" --> TO["Vence la espera de 100 ms"]
+    P -- "No" --> C{"¿deduplica y ya atendió este id?"}
+    C -- "Sí" --> RG["Devolver la respuesta guardada"]
+    C -- "No" --> X["Ejecutar la transferencia<br/>y guardar la respuesta"]
+    RG --> Q{"¿se perdió la respuesta?"}
+    X --> Q
+    Q -- "Sí" --> TO
+    Q -- "No" --> OK["Confirmada"]
+    TO --> R{"¿quedan intentos? máximo 5"}
+    R -- "Sí" --> E
+    R -- "No" --> NC["Sin confirmar: resultado desconocido"]
+    OK --> FIN(("Fin"))
+    NC --> FIN
+
+    classDef inicio fill:#2e7d32,stroke:#1b5e20,color:#ffffff
+    classDef fin fill:#c62828,stroke:#7f0000,color:#ffffff
+    class INI inicio
+    class FIN fin

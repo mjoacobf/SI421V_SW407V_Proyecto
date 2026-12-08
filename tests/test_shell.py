@@ -43,6 +43,18 @@ class TestShell(unittest.TestCase):
         self.assertIn("saldo 1500", out)
         self.assertIn("VÁLIDA", out)
 
+    def test_comandos_de_es_seguridad_y_red(self):
+        out = correr("es", "bitacora", "asignacion", "virtualizacion", "rpc", "red_segura",
+                     "logout", "useradd x y Clave#123", "auditoria", "exit")
+        for texto in ("Menor uso de CPU: dma", "APP DETENIDA", "RECHAZADO", "contenedor",
+                      "con dedup.", "replay", "solo root crea usuarios", "solo root o el grupo auditoria"):
+            self.assertIn(texto, out)
+
+    def test_errores_de_los_modulos_no_rompen_el_shell(self):
+        out = correr("cat nada", "rpc 10 100", "es abc", "login ana", "verificar x", "exit")
+        self.assertEqual(out.count("error:"), 4)
+        self.assertIn("Apagando", out)
+
 
 if __name__ == "__main__":
     unittest.main()

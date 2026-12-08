@@ -1,4 +1,4 @@
-"""Comandos del shell para los Módulos 4 (E/S y archivos) y 5 (seguridad).
+"""Comandos del shell para los Módulos 4 (E/S y archivos), 5 (seguridad) y 6 (distribuidos).
 
 ``ComandosModulos`` es una clase complementaria de ``Shell``: usa ``registrar``,
 ``imprimir``, ``_entero``, ``fs``, ``seguridad`` y ``llavero``.
@@ -9,6 +9,7 @@ import getpass
 import sys
 
 from archivos import METODOS, comparar_asignacion, reporte_asignacion
+from distribuido import comparar_rpc, demo_canal_seguro, demo_nodos, reporte_rpc
 from entrada_salida import (DISPOSITIVOS, comparar_bitacora, comparar_es, reporte_bitacora, reporte_es)
 from seguridad import MODOS_CIFRADO
 from virtualizacion import comparar_virtualizacion, reporte_virtualizacion
@@ -44,6 +45,10 @@ class ComandosModulos:
             ("firmar", self.cmd_firmar, "firmar <archivo>  Crea la firma digital <archivo>.firma"),
             ("verificar", self.cmd_verificar, "verificar <archivo>   Comprueba la firma del dueño"),
             ("virtualizacion", self.cmd_virtualizacion, "virtualizacion [instancias]   Físico vs. VM vs. contenedor"),
+            # Módulo 6
+            ("rpc", self.cmd_rpc, "rpc [transferencias] [perdida_%] [log]   RPC con red no confiable"),
+            ("red_segura", self.cmd_red_segura, "red_segura        Cifrado, integridad y anti-repetición"),
+            ("nodos", self.cmd_nodos, "nodos [sucursales] [mensajes]   Procesos reales con paso de mensajes"),
         ):
             self.registrar(nombre, funcion, ayuda)
 
@@ -229,3 +234,29 @@ class ComandosModulos:
 
     def cmd_virtualizacion(self, args: list[str]) -> None:
         self.imprimir(reporte_virtualizacion(comparar_virtualizacion(self._opcional(args, 0, 20, "instancias"))))
+
+    # -- distribuidos -----------------------------------------------------
+    def cmd_rpc(self, args: list[str]) -> None:
+        ver_log = bool(args) and args[-1] == "log"
+        if ver_log:
+            args = args[:-1]
+        transferencias = self._opcional(args, 0, 100, "transferencias")
+        perdida = self._opcional(args, 1, 10, "perdida") / 100
+        if transferencias > 100_000:
+            raise ValueError("use como máximo 100000 transferencias")
+        resultados = comparar_rpc(transferencias, perdida)
+        if ver_log:
+            for linea in resultados[1].log[:30]:
+                self.imprimir(linea)
+            self.imprimir("(primeras 30 líneas, con deduplicación; L = reloj de Lamport)")
+        self.imprimir(reporte_rpc(resultados))
+
+    def cmd_red_segura(self, args: list[str]) -> None:
+        demo_canal_seguro(self.imprimir)
+
+    def cmd_nodos(self, args: list[str]) -> None:
+        r = demo_nodos(self._opcional(args, 0, 3, "sucursales"), self._opcional(args, 1, 2, "mensajes"))
+        for linea in r.log:
+            self.imprimir(linea)
+        self.imprimir(f"central (proceso {r.pid_central}) atendió {r.mensajes} mensajes cifrados de "
+                      f"{len(r.pids_sucursales)} procesos distintos; total depositado: {r.total}")

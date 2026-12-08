@@ -318,7 +318,7 @@ class Shell(ComandosModulos):
             self.imprimir(f"error: {e}")
 
     def ejecutar(self) -> None:
-        self.imprimir("NexusOS-Sim v0.1 — escribe 'help' para ver los comandos.")
+        self.imprimir("NexusOS-Sim v1.0 — escribe 'help' para ver los comandos.")
         while self.activo:
             self.salida.write(f"{self._usuario_prompt()}@sim:{self.fs.pwd}$ ")
             self.salida.flush()
