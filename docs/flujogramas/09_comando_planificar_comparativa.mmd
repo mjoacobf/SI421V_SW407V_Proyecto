@@ -1,7 +1,7 @@
 flowchart TD
     INI(("Inicio")) --> A["planificar algoritmo quantum"]
     A --> B["algoritmo por defecto = todos<br/>quantum por defecto = 2"]
-    B --> C["Tomar procesos de la tabla<br/>que no estén Terminados"]
+    B --> C["Tomar procesos de la tabla<br/>que no estén Terminados ni Bloqueados"]
     C --> D{"¿hay procesos?"}
     D -- "No" --> DE["Mensaje: no hay procesos, usa crear"]
     D -- "Sí" --> E["Crear Planificador<br/>valida lista no vacía y PIDs únicos"]

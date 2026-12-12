@@ -1,0 +1,22 @@
+flowchart TD
+    INI(("Inicio")) --> A["La aplicación genera un registro cada 500 µs"]
+    A --> E{"¿estrategia?"}
+    E -- "sin búfer" --> S["Escribir en disco y esperar<br/>8 ms de acceso + transferencia"]
+    E -- "búfer simple" --> B["Copiar al búfer en RAM"]
+    E -- "doble búfer" --> B
+    B --> L{"¿búfer lleno<br/>o último registro?"}
+    L -- "No" --> M
+    L -- "Sí" --> K{"¿estrategia?"}
+    K -- "simple" --> W["Vaciar búfer; la aplicación espera"]
+    K -- "doble" --> X["Intercambiar búferes; esperar solo<br/>si el anterior no terminó de vaciarse"]
+    S --> M{"¿quedan registros?"}
+    W --> M
+    X --> M
+    M -- "Sí" --> A
+    M -- "No" --> R["Reportar accesos, tiempo total,<br/>tiempo detenido y registros por segundo"]
+    R --> FIN(("Fin"))
+
+    classDef inicio fill:#2e7d32,stroke:#1b5e20,color:#ffffff
+    classDef fin fill:#c62828,stroke:#7f0000,color:#ffffff
+    class INI inicio
+    class FIN fin

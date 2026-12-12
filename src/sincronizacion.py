@@ -1,10 +1,12 @@
 """Concurrencia, semáforos y prevención de interbloqueos.
 
-Contiene dos simulaciones clásicas:
+Contiene tres simulaciones clásicas:
 
 * Productor-Consumidor con búfer acotado (mutex + semáforos ``vacios``/``llenos``).
 * Filósofos comensales, con modo ingenuo (provoca interbloqueo de forma
   determinista y lo detecta) y modo asimétrico (lo previene).
+* Lectores-Escritores sobre el saldo de una cuenta, con modo inseguro (pierde
+  una actualización de forma determinista) y modo seguro (semáforos).
 """
 from __future__ import annotations
 
@@ -173,4 +175,87 @@ def filosofos(
         emitir("Resumen: se detectó INTERBLOQUEO (espera circular)")
     else:
         emitir(f"Resumen: sin interbloqueo; comidas por filósofo = {contador}")
+    return res
+
+
+# ---------------------------------------------------------------------------
+# Lectores-Escritores: el saldo de una cuenta
+# ---------------------------------------------------------------------------
+@dataclass
+class ResultadoSaldo:
+    inicial: int
+    esperado: int
+    final: int
+    lecturas: list[int]
+
+    @property
+    def correcto(self) -> bool:
+        return self.final == self.esperado
+
+
+def lectores_escritores(
+    seguro: bool = True,
+    saldo: int = 1000,
+    retiros: tuple[int, ...] = (300, 200),
+    n_lectores: int = 3,
+    log: Log | None = None,
+) -> ResultadoSaldo:
+    """Varios retiros (escritores) y consultas (lectores) sobre la misma cuenta.
+
+    * ``seguro=False``: todos los escritores leen el saldo antes de que alguno
+      escriba y luego guardan por turno: la última escritura pisa a las demás.
+      El orden se fuerza con una barrera y eventos para que ocurra siempre.
+    * ``seguro=True``: los lectores comparten el acceso y cada escritor entra
+      solo (``escritura``); ``mutex`` protege el contador de lectores.
+    """
+    if not retiros or min(retiros) <= 0 or sum(retiros) > saldo or n_lectores < 0:
+        raise ValueError("los retiros deben ser positivos y no superar el saldo")
+    emitir = _logger_seguro(log)
+    cuenta = {"saldo": saldo}
+    lecturas: list[int] = []
+    mutex = threading.Semaphore(1)
+    escritura = threading.Semaphore(1)
+    lectores = [0]
+    barrera = threading.Barrier(len(retiros))
+    turnos = [threading.Event() for _ in retiros]
+
+    def escritor(i: int, monto: int) -> None:
+        if seguro:
+            escritura.acquire()
+        leido = cuenta["saldo"]
+        emitir(f"[retiro-{i}] lee saldo S/ {leido}")
+        if not seguro:
+            barrera.wait()                      # todos leyeron el mismo valor
+            if i:
+                turnos[i - 1].wait()
+        cuenta["saldo"] = leido - monto
+        emitir(f"[retiro-{i}] retira S/ {monto} y escribe S/ {cuenta['saldo']}")
+        if seguro:
+            escritura.release()
+        turnos[i].set()
+
+    def lector(i: int) -> None:
+        if seguro:
+            with mutex:
+                lectores[0] += 1
+                if lectores[0] == 1:
+                    escritura.acquire()         # el primer lector bloquea a los escritores
+        valor = cuenta["saldo"]
+        lecturas.append(valor)
+        emitir(f"[consulta-{i}] ve saldo S/ {valor}")
+        if seguro:
+            with mutex:
+                lectores[0] -= 1
+                if lectores[0] == 0:
+                    escritura.release()
+
+    hilos = [threading.Thread(target=escritor, args=(i, m)) for i, m in enumerate(retiros)]
+    hilos += [threading.Thread(target=lector, args=(i,)) for i in range(n_lectores)]
+    for h in hilos:
+        h.start()
+    for h in hilos:
+        h.join()
+    res = ResultadoSaldo(saldo, saldo - sum(retiros), cuenta["saldo"], lecturas)
+    veredicto = "CORRECTO" if res.correcto else "INCONSISTENTE (se perdió un retiro)"
+    emitir(f"Resumen: inicial S/ {saldo}, esperado S/ {res.esperado}, final S/ {res.final} -> {veredicto}")
     return res

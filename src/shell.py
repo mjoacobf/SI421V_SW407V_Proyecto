@@ -10,82 +10,55 @@ import shlex
 import sys
 from typing import Callable, TextIO
 
+from archivos import DiscoSimulado, Directorio, PermisoDenegado, SistemaArchivos
+from banco import Banco
+from comandos_modulos import ComandosModulos
 from demo_hilos import demo_fork, demo_hilos
 from memoria import (ALGORITMOS_REEMPLAZO, ErrorMemoria, GestorMemoriaContigua, GestorPaginacion,
                      reemplazo_paginas, reporte_reemplazo)
 from planificador import Planificador
 from procesos import Estado, GestorProcesos
-from sincronizacion import filosofos, productor_consumidor
+from seguridad import ErrorSeguridad, GestorSeguridad, Llavero
+from sincronizacion import filosofos, lectores_escritores, productor_consumidor
 
-PROMPT = "nexus@sim"
 TAM_MEMORIA_CONTIGUA = 1000   # bytes (B) de la RAM con particiones variables
 NUM_MARCOS = 16               # RAM paginada: 16 marcos x 256 bytes
 TAM_PAGINA = 256
+# comandos que cambian procesos o memoria: el usuario "invitado" no puede usarlos
+REQUIEREN_SESION = frozenset({"crear", "fork", "exec", "kill", "despachar", "expropiar",
+                              "bloquear", "desbloquear", "asignar", "liberar"})
+BLOQUES_DISCO = 128           # disco simulado: 128 bloques x 128 bytes
+TAM_BLOQUE = 128
 
 
-class ErrorSistemaArchivos(Exception):
-    """Error al operar sobre el sistema de archivos simulado."""
-
-
-class SistemaArchivosSimulado:
-    """Árbol de directorios en memoria (solo directorios, sin contenido)."""
-
-    def __init__(self) -> None:
-        self.raiz: dict = {}
-        self.ruta: list[str] = []
-        for d in ("bin", "home", "var", "tmp"):
-            self.raiz[d] = {}
-
-    def _dir_actual(self) -> dict:
-        nodo = self.raiz
-        for parte in self.ruta:
-            nodo = nodo[parte]
-        return nodo
-
-    @property
-    def pwd(self) -> str:
-        return "/" + "/".join(self.ruta)
-
-    def ls(self) -> list[str]:
-        return sorted(self._dir_actual())
-
-    def mkdir(self, nombre: str) -> None:
-        if not nombre or "/" in nombre:
-            raise ErrorSistemaArchivos(f"nombre inválido: '{nombre}'")
-        actual = self._dir_actual()
-        if nombre in actual:
-            raise ErrorSistemaArchivos(f"'{nombre}' ya existe")
-        actual[nombre] = {}
-
-    def cd(self, destino: str) -> None:
-        if destino == "/":
-            self.ruta = []
-        elif destino == "..":
-            if self.ruta:
-                self.ruta.pop()
-        elif destino in self._dir_actual():
-            self.ruta.append(destino)
-        else:
-            raise ErrorSistemaArchivos(f"no existe el directorio '{destino}'")
-
-
-class Shell:
+class Shell(ComandosModulos):
     """Bucle interactivo REPL del simulador."""
 
     def __init__(self, entrada: TextIO | None = None, salida: TextIO | None = None) -> None:
         self.entrada = entrada or sys.stdin
         self.salida = salida or sys.stdout
-        self.fs = SistemaArchivosSimulado()
+        self.fs = SistemaArchivos(DiscoSimulado(BLOQUES_DISCO, TAM_BLOQUE))
+        self.seguridad = GestorSeguridad()
+        self.llavero = Llavero()
+        self._crear_directorios_personales()
         self.activo = True
         # nombre -> (función, ayuda). Las fases siguientes agregan comandos aquí.
         self.comandos: dict[str, tuple[Callable[[list[str]], None], str]] = {}
         self.gestor = GestorProcesos()
         self.mem_contigua = GestorMemoriaContigua(TAM_MEMORIA_CONTIGUA)
         self.mem_paginada = GestorPaginacion(NUM_MARCOS, TAM_PAGINA)
+        self.banco = Banco(self.gestor, self.mem_paginada, self.fs, self.seguridad)
         self._registrar_comandos_base()
         self._registrar_comandos_procesos()
         self._registrar_comandos_sincronizacion()
         self._registrar_comandos_memoria()
+        self._registrar_comandos_modulos()
+
+    def _crear_directorios_personales(self) -> None:
+        home = self.fs.raiz.hijos["home"]
+        for u in self.seguridad.usuarios.values():
+            if u.nombre != "root":
+                home.hijos[u.nombre] = Directorio(u.nombre, u.grupo, 0o750)
 
     # -- utilidades -------------------------------------------------------
     def imprimir(self, texto: str = "") -> None:
@@ -98,7 +71,7 @@ class Shell:
         self.registrar("help", self.cmd_help, "help              Muestra esta ayuda")
         self.registrar("clear", self.cmd_clear, "clear             Limpia la pantalla")
         self.registrar("exit", self.cmd_exit, "exit              Apaga el simulador")
-        self.registrar("ls", self.cmd_ls, "ls                Lista el directorio actual")
+        self.registrar("ls", self.cmd_ls, "ls [-l]           Lista el directorio actual")
         self.registrar("mkdir", self.cmd_mkdir, "mkdir <nombre>     Crea un directorio simulado")
         self.registrar("cd", self.cmd_cd, "cd <dir>           Cambia de directorio (.. y / soportados)")
         self.registrar("pwd", self.cmd_pwd, "pwd               Muestra el directorio actual")
@@ -183,9 +156,11 @@ class Shell:
     def cmd_planificar(self, args: list[str]) -> None:
         algoritmo = args[0] if args else "todos"
         quantum = self._entero(args[1], "quantum") if len(args) > 1 else 2
-        procesos = [p for p in self.gestor.listar() if p.estado is not Estado.TERMINADO]
+        # solo compiten por la CPU los procesos que no terminaron ni esperan E/S
+        procesos = [p for p in self.gestor.listar()
+                    if p.estado not in (Estado.TERMINADO, Estado.BLOQUEADO)]
         if not procesos:
-            self.imprimir("no hay procesos para planificar (usa 'crear')")
+            self.imprimir("no hay procesos para planificar (usa 'crear' o 'desbloquear')")
             return
         plan = Planificador(procesos)
         if algoritmo == "todos":
@@ -207,6 +182,8 @@ class Shell:
                        "simular_productor [productores] [consumidores] [items] [capacidad]")
         self.registrar("simular_filosofos", self.cmd_filosofos,
                        "simular_filosofos [asimetrico|ingenuo]   Cena de filósofos")
+        self.registrar("simular_lectores", self.cmd_lectores,
+                       "simular_lectores [seguro|inseguro]   Retiros y consultas sobre un saldo")
 
     def cmd_productor(self, args: list[str]) -> None:
         valores = [self._entero(a, "argumento") for a in args[:4]]
@@ -218,6 +195,13 @@ class Shell:
             self.imprimir("uso: simular_filosofos [asimetrico|ingenuo]")
             return
         filosofos(asimetrico=(modo == "asimetrico"), log=self.imprimir)
+
+    def cmd_lectores(self, args: list[str]) -> None:
+        modo = args[0] if args else "seguro"
+        if modo not in ("seguro", "inseguro"):
+            self.imprimir("uso: simular_lectores [seguro|inseguro]")
+            return
+        lectores_escritores(seguro=(modo == "seguro"), log=self.imprimir)
 
     # -- memoria ----------------------------------------------------------
     def _registrar_comandos_memoria(self) -> None:
@@ -301,8 +285,11 @@ class Shell:
         self.activo = False
 
     def cmd_ls(self, args: list[str]) -> None:
-        for nombre in self.fs.ls():
-            self.imprimir(nombre + "/")
+        if args not in ([], ["-l"]):
+            self.imprimir("uso: ls [-l]")
+            return
+        for linea in (self.fs.ls_largo() if args else self.fs.ls()):
+            self.imprimir(linea)
 
     def cmd_mkdir(self, args: list[str]) -> None:
         if len(args) != 1:
@@ -319,6 +306,10 @@ class Shell:
     def cmd_pwd(self, args: list[str]) -> None:
         self.imprimir(self.fs.pwd)
 
+    def _usuario_prompt(self) -> str:
+        # la consola de arranque (root) conserva el prompt original "nexus"
+        return "nexus" if self.fs.identidad.es_root else self.fs.identidad.usuario
+
     # -- bucle principal --------------------------------------------------
     def ejecutar_linea(self, linea: str) -> None:
         try:
@@ -333,14 +324,21 @@ class Shell:
             self.imprimir(f"{nombre}: comando no encontrado (escribe 'help')")
             return
         try:
+            if nombre in REQUIEREN_SESION and self.fs.identidad.usuario == "invitado":
+                raise PermisoDenegado(f"permiso denegado: inicia sesión para usar '{nombre}'")
             self.comandos[nombre][0](args)
+        except PermisoDenegado as e:
+            self.seguridad.registrar(nombre, False, "permiso denegado")
+            self.imprimir(f"error: {e}")
+        except ErrorSeguridad as e:
+            self.imprimir(f"error: {e}")
         except Exception as e:  # el shell (modo usuario) nunca debe caerse por un error del kernel
             self.imprimir(f"error: {e}")
 
     def ejecutar(self) -> None:
-        self.imprimir("NexusOS-Sim v0.1 — escribe 'help' para ver los comandos.")
+        self.imprimir("NexusOS-Sim v1.0 — escribe 'help' para ver los comandos.")
         while self.activo:
-            self.salida.write(f"{PROMPT}:{self.fs.pwd}$ ")
+            self.salida.write(f"{self._usuario_prompt()}@sim:{self.fs.pwd}$ ")
             self.salida.flush()
             linea = self.entrada.readline()
             if linea == "":  # EOF

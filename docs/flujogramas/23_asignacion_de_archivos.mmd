@@ -1,0 +1,28 @@
+flowchart TD
+    INI(("Inicio")) --> A["escribir archivo texto método"]
+    A --> P{"¿permiso de escritura?"}
+    P -- "No" --> PE["Error: permiso denegado"]
+    P -- "Sí" --> N["bloques necesarios según el método"]
+    N --> L{"¿alcanzan los bloques libres?"}
+    L -- "No" --> LE["Error: disco lleno"]
+    L -- "Sí" --> M{"¿método?"}
+    M -- "contigua" --> C{"¿hay hueco consecutivo?"}
+    C -- "No" --> CE["Error: fragmentación externa"]
+    C -- "Sí" --> C1["Usar bloques consecutivos"]
+    M -- "enlazada" --> E1["Bloques dispersos<br/>cada uno apunta al siguiente"]
+    M -- "indexada" --> I{"¿caben los punteros<br/>en el bloque índice?"}
+    I -- "No" --> IE["Error: archivo demasiado grande"]
+    I -- "Sí" --> I1["Bloque índice + bloques dispersos"]
+    C1 --> G["Guardar datos y metadatos"]
+    E1 --> G
+    I1 --> G
+    G --> FIN(("Fin"))
+    PE --> FIN
+    LE --> FIN
+    CE --> FIN
+    IE --> FIN
+
+    classDef inicio fill:#2e7d32,stroke:#1b5e20,color:#ffffff
+    classDef fin fill:#c62828,stroke:#7f0000,color:#ffffff
+    class INI inicio
+    class FIN fin

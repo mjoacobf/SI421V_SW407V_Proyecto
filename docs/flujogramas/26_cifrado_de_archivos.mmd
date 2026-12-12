@@ -1,0 +1,27 @@
+flowchart TD
+    INI(("Inicio")) --> A["cifrar archivo modo"]
+    A --> P{"¿permiso de lectura?"}
+    P -- "No" --> PE["Error: permiso denegado"]
+    P -- "Sí" --> M{"¿modo?"}
+    M -- "simétrico" --> S["Clave AES-256 del usuario"]
+    M -- "asimétrico" --> AS["Clave AES nueva<br/>envuelta con RSA-2048 pública"]
+    S --> G["AES-GCM: cifrar y autenticar<br/>cabecera con modo y dueño"]
+    AS --> G
+    G --> W["Guardar archivo.enc"]
+    W --> FIN(("Fin"))
+    PE --> FIN
+
+    INI2(("Inicio")) --> D["descifrar archivo.enc"]
+    D --> O{"¿el usuario es el dueño de la clave?"}
+    O -- "No" --> OE["Rechazar"]
+    O -- "Sí" --> V{"¿etiqueta de integridad válida?"}
+    V -- "No" --> VE["Error: integridad violada"]
+    V -- "Sí" --> T["Mostrar el contenido original"]
+    OE --> FIN2(("Fin"))
+    VE --> FIN2
+    T --> FIN2
+
+    classDef inicio fill:#2e7d32,stroke:#1b5e20,color:#ffffff
+    classDef fin fill:#c62828,stroke:#7f0000,color:#ffffff
+    class INI,INI2 inicio
+    class FIN,FIN2 fin

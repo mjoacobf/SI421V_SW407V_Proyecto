@@ -77,3 +77,20 @@ El proyecto se dividirá en los siguientes módulos (archivos Python), los cuale
   3. Implementar la estructura **Tabla de Páginas** por cada proceso.
   4. Crear la función de traducción `traducir_direccion(proceso, dir_virtual)` que calcule y retorne la dirección física exacta, lanzando un error simulado si hay un fallo (segmentation fault).
   5. Integrar un comando en el shell para visualizar el mapa de memoria actual.
+
+---
+
+## FASE 4: Entrada/Salida y Sistemas de Archivos (Semanas 9 y 10)
+* **Módulos:** `entrada_salida.py` y `archivos.py`.
+* **Tareas:** simular sondeo, interrupciones y DMA; comparar escritura de la bitácora sin búfer, con búfer simple y doble; implementar asignación contigua, enlazada e indexada; permisos `rwx` por dueño, grupo y otros; integrar los comandos en el shell.
+* **Estado:** completada. Ver [IMPLEMENTATIONS_FASE_4](IMPLEMENTATIONS_FASE_4.md).
+
+## FASE 5: Seguridad y Virtualización (Semanas 11 y 12)
+* **Módulos:** `seguridad.py` y `virtualizacion.py`.
+* **Tareas:** autenticación con claves derivadas y bloqueo, bitácora de auditoría, cifrado simétrico y asimétrico de archivos, firma digital, comparación de servidor físico, máquina virtual y contenedor.
+* **Estado:** completada. Ver [IMPLEMENTATIONS_FASE_5](IMPLEMENTATIONS_FASE_5.md).
+
+## FASE 6: Sistemas Distribuidos e Integración (Semanas 13 a 15)
+* **Módulo:** `distribuido.py`.
+* **Tareas:** RPC simulado con pérdidas, reintentos y deduplicación; relojes de Lamport; canal cifrado; demostración con procesos reales; integración, pruebas e informe final.
+* **Estado:** implementación y pruebas completadas; pendiente la sustentación. Ver [IMPLEMENTATIONS_FASE_6](IMPLEMENTATIONS_FASE_6.md).

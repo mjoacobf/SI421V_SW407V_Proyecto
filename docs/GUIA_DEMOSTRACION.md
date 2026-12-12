@@ -1,21 +1,20 @@
 # Guía de demostración de NexusOS-Sim
 
 Guion paso a paso para mostrar **todo** el funcionamiento del simulador, siguiendo la historia del caso NexusBank.
-Cada paso indica qué escribir, qué debe verse y qué decir. Duración sugerida: 12–15 minutos (los bloques 5 a 8 son los más
-largos; si falta tiempo, vean la sección [Versión corta](#versión-corta-5-minutos)).
+Cada paso indica qué escribir, qué debe verse y qué decir. Recorrido completo: unos 25 minutos. Para la sustentación de 10–15 minutos usar la
+[Ruta de sustentación](#ruta-de-sustentación-13-minutos); si hay menos tiempo, la [Versión corta](#versión-corta-5-minutos).
 
 ## 0. Preparación
 
 | Requisito | Detalle |
 |---|---|
-| Python | 3.10 o superior (solo biblioteca estándar, no hay dependencias) |
+| Python | 3.10 o superior, más la librería `cryptography` (`pip install -r requirements.txt`) |
 | Carpeta | Raíz del repositorio (`SI421V_SW407V_Proyecto`) |
 | Terminal | Ancha (≥ 100 columnas) y con letra grande para proyectar |
 
 ```bash
 # 1) Verificar que todo está sano antes de exponer
-cd tests && python -m unittest discover      # esperado: Ran 40 tests ... OK
-cd ..
+python -m unittest discover -s tests         # esperado: Ran 94 tests ... OK
 
 # 2) Iniciar el simulador
 python src/main.py
@@ -24,7 +23,7 @@ python src/main.py
 Debe aparecer el banner y el prompt:
 
 ```
-NexusOS-Sim v0.1 — escribe 'help' para ver los comandos.
+NexusOS-Sim v1.0 — escribe 'help' para ver los comandos.
 nexus@sim:/$
 ```
 
@@ -41,7 +40,7 @@ Para salir en cualquier momento: `exit`.
 
 | # | Comando | Resultado esperado |
 |---|---|---|
-| 1.1 | `help` | Lista de los 24 comandos con su sintaxis |
+| 1.1 | `help` | Lista de los comandos disponibles con su sintaxis |
 | 1.2 | `ls` | `bin/ home/ tmp/ var/` |
 | 1.3 | `mkdir reportes` | Sin salida (crea el directorio) |
 | 1.4 | `cd reportes` | El prompt cambia a `nexus@sim:/reportes$` |
@@ -261,11 +260,28 @@ Resumen: sin interbloqueo; comidas por filósofo = [3, 3, 3, 3, 3]
 
 ---
 
+## 6bis. Sincronización: el saldo de una cuenta (lectores-escritores)
+
+**Mensaje:** *“Este es el error que vio el banco: dos retiros a la vez y el saldo queda mal.”*
+
+```
+simular_lectores inseguro
+simular_lectores seguro
+```
+
+Esperado: sin protección, el saldo final es **S/ 800** cuando debía ser S/ 500 (`INCONSISTENTE`); con semáforos, **S/ 500**
+(`CORRECTO`).
+
+**Qué decir:** *los dos retiros leyeron S/ 1000 y el segundo pisó al primero. El semáforo `escritura` deja entrar un retiro a
+la vez; las consultas sí pueden leer juntas.*
+
+---
+
 ## 7. Memoria contigua
 
 **Mensaje:** *“Los servidores se quedan sin RAM. Veamos cómo se reparte y por qué se fragmenta.”*
 
-Necesitamos procesos existentes (crear 4 si el simulador es nuevo):
+**Reiniciar el simulador** (`exit` y volver a ejecutar) para que los PID empiecen en 1, y crear cuatro procesos:
 
 ```
 crear a 5 0 0
@@ -352,17 +368,120 @@ error: el PID 9 no tiene espacio de direcciones asignado
 ### 8.3 Asignación atómica y liberación
 
 ```
-asignar 2 5000 paginada    # error: memoria insuficiente: se necesitan 20 marcos, libres ...
+asignar 4 5000 paginada    # error: memoria insuficiente: se necesitan 20 marcos, libres ...
 liberar 3 paginada         # devuelve los marcos
 kill 2                     # kill también libera la memoria del proceso
-memoria                    # todo libre otra vez
+memoria                    # la RAM paginada queda libre otra vez
 ```
 
 **Qué decir:** *si no alcanzan los marcos no se reserva ninguno (atómico), y `kill` devuelve toda la memoria al sistema.*
 
 ---
 
-## 9. Manejo de errores (robustez)
+## 9. E/S y bitácora de auditoría
+
+**Mensaje:** *“El banco escribe su bitácora registro por registro; veamos cuánto le cuesta.”*
+
+```
+es
+bitacora
+```
+
+* `es` compara sondeo, interrupciones y DMA con un dispositivo lento y otro rápido (4096 B). Con el rápido, las
+  interrupciones tardan **8.192 ms** frente a 3.072 ms del sondeo; DMA tarda 2.063 ms y deja la CPU libre 99.3 %.
+* `bitacora`: sin búfer, 1000 accesos y 8502.0 ms; búfer simple, 758.3 ms; doble búfer, 513.0 ms con la aplicación
+  detenida solo 4.0 ms. Mencionar el riesgo: lo que está en el búfer se pierde si el sistema cae.
+
+## 10. Archivos, asignación y permisos
+
+```
+cd var
+escribir tx.log "tx 001 transferencia 500"
+anexar tx.log "tx 002 pago 20"
+ls -l
+stat tx.log
+disco
+asignacion
+login ana Ana#2026
+cd var
+cat tx.log
+```
+
+Esperado: `asignacion` rechaza la asignación contigua por fragmentación (hueco mayor de 4 bloques, se piden 10); la
+enlazada necesita 10 lecturas para el último bloque y la indexada 2. El último `cat` responde
+`error: permiso denegado: ana no tiene lectura sobre 'tx.log'`.
+
+## 11. Seguridad: autenticación y cifrado
+
+Continuando como `ana`:
+
+```
+cd /
+cd home
+cd ana
+escribir saldo.txt "cuenta 001 saldo 1500"
+cifrar saldo.txt asimetrico
+cat saldo.txt.enc
+descifrar saldo.txt.enc
+firmar saldo.txt
+verificar saldo.txt
+anexar saldo.txt "saldo 999999"
+verificar saldo.txt
+logout
+login luis mala
+login luis mala
+login luis mala
+login luis Audit#2026
+login root Root#2026
+habilitar luis
+login luis Audit#2026
+auditoria
+login root Root#2026
+virtualizacion
+```
+
+Esperado: la firma pasa de **VÁLIDA** a **INVÁLIDA**; la cuenta `luis` queda bloqueada tras tres fallos; `auditoria`
+muestra el rastro (incluido el permiso denegado de `ana`). Las claves son solo de demostración.
+
+## 12. Sistemas distribuidos
+
+```
+rpc 100 10
+red_segura
+nodos
+```
+
+Esperado: sin deduplicación hay **17 transferencias duplicadas** (descuadre de 170); con deduplicación, 0. `red_segura`
+rechaza el mensaje alterado y el reenviado. `nodos` muestra 3 procesos con PID distintos (los PID cambian en cada
+ejecución) y un total depositado de 600.
+
+---
+
+## 12bis. Todo junto: una transferencia
+
+**Mensaje:** *“Ahora una sola operación del banco pasa por lo que acabamos de ver.”*
+
+```
+login ana Ana#2026
+transferir 001 002 500
+saldos
+cd var
+cat bitacora.log
+login luis Audit#2026
+cd var
+cat bitacora.log
+login root Root#2026
+```
+
+Esperado: `transferir` imprime los pasos de M5, M1, M3, M6, M2, M4 y el cierre del proceso; los saldos quedan en
+S/ 4500 y S/ 1500. `ana` recibe `permiso denegado` al leer la bitácora y `luis` (auditoría) sí la lee.
+
+**Alcance honesto:** `transferir` coordina procesos, memoria, candados, archivos, auditoría y canal cifrado. El
+planificador, el reemplazo de páginas, las técnicas de E/S y la virtualización son comparadores que no intervienen en él.
+
+---
+
+## 13. Manejo de errores (robustez)
 
 Mostrar que el simulador nunca se cae:
 
@@ -377,15 +496,66 @@ Mostrar que el simulador nunca se cae:
 
 ---
 
-## 10. Cierre
+## 14. Cierre
 
-Terminar con `exit` y resumir con los tres hallazgos:
+Terminar con `exit` y resumir los hallazgos:
 
 1. **FCFS** produce el efecto convoy: las consultas esperan 24 ms y 27 ms.
 2. **SJF** minimiza la espera (3.00 ms) y **Round Robin** equilibra la respuesta (3.67 ms).
-3. **Semáforos y orden asimétrico** eliminan el interbloqueo; la **paginación** asigna marcos no contiguos y protege la memoria.
+3. **Semáforos** evitan el saldo inconsistente y el **orden asimétrico** elimina el interbloqueo; la **paginación** asigna marcos no contiguos y protege la memoria.
 
-Pendiente (hoja de ruta): reemplazo de páginas (FIFO/LRU/Óptimo), E/S y archivos con permisos, seguridad y sistemas distribuidos.
+4. **Doble búfer y DMA** liberan a la aplicación y a la CPU; la **asignación indexada** combina acceso directo y sin fragmentación externa.
+5. **Permisos, cifrado y deduplicación** protegen los datos y evitan cobros dobles entre sucursales.
+
+---
+
+## Ruta de sustentación (13 minutos)
+
+Historia: **un día de quincena en NexusBank**. Una sola sesión, en este orden (probada de corrido). Es la misma ruta de las
+diapositivas.
+
+| Acto | Min | Qué decir al empezar | Puente al siguiente |
+|---|---|---|---|
+| 0. La crisis | 2 | Cinco hallazgos de la auditoría | “No podemos probar en producción” |
+| 1. La consulta que no avanza | 2 | Efecto convoy | “Ya es rápido, ¿pero es correcto?” |
+| 2. Dos retiros chocan | 2 | Saldo inconsistente e interbloqueo | “Los datos viven en memoria” |
+| 3. El cliente activo expulsado | 1.5 | Protección y reemplazo de páginas | “Lo que pasó hay que registrarlo” |
+| 4. La bitácora que frena todo | 1 | Doble búfer | “¿Y quién puede leerla?” |
+| 5. El cajero curioso | 1.5 | Permisos y auditoría | “Los datos también viajan” |
+| 6. La sucursal que cobra dos veces | 1.5 | Deduplicación y canal cifrado | “Veamos todo junto” |
+| Cierre: una transferencia | 1.5 | `transferir` y recomendación al banco | — |
+
+```
+crear transferencia 24 0 0
+crear saldo1 3 0 0
+crear saldo2 3 0 0
+planificar todos 4
+simular_lectores inseguro
+simular_lectores seguro
+simular_filosofos ingenuo
+simular_filosofos asimetrico
+asignar 2 700 paginada
+traducir 2 100
+traducir 2 700
+kill 2
+reemplazo 3 7 0 1 2 0 3 0 4 2 3 0 3 2 1 2 0 1 7 0 1
+bitacora
+cd var
+escribir tx.log "tx 001 transferencia 500"
+login ana Ana#2026
+cd var
+cat tx.log
+login root Root#2026
+auditoria
+rpc 100 10
+red_segura
+login ana Ana#2026
+transferir 001 002 500
+saldos
+cd var
+cat bitacora.log
+exit
+```
 
 ---
 
@@ -422,4 +592,6 @@ printf 'crear transferencia 24 0 0\ncrear saldo1 3 0 0\ncrear saldo2 3 0 0\nplan
 | Caracteres extraños (tildes) | El simulador fuerza UTF-8; usar una terminal moderna (Windows Terminal) |
 | `error: el PID n ya terminó` al asignar | El proceso fue terminado con `kill`; crear uno nuevo |
 | Los PID no coinciden con la guía | El simulador se reinicia en cada ejecución; los PID empiezan en 1 en orden de creación |
+| `ModuleNotFoundError: cryptography` | Ejecutar `pip install -r requirements.txt` |
+| `error: permiso denegado` inesperado | Revisar con `whoami`; volver con `login root Root#2026` |
 | El log de hilos o filósofos cambia | Es normal: el orden depende del planificador del sistema real; los resúmenes son deterministas |

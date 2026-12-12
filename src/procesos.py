@@ -146,13 +146,19 @@ class GestorProcesos:
         return p
 
     # -- movimiento entre estados ----------------------------------------
-    def despachar(self) -> Proceso | None:
-        """Asigna la CPU al primer proceso de la cola de Listos."""
+    def despachar(self, pid: int | None = None) -> Proceso | None:
+        """Asigna la CPU al proceso ``pid`` o, si no se indica, al primero de la cola de Listos."""
         if self.en_ejecucion is not None:
             raise ErrorProceso(f"la CPU está ocupada por el PID {self.en_ejecucion.pid}")
         if not self.listos:
             return None
-        p = self.listos.pop(0)
+        if pid is None:
+            p = self.listos.pop(0)
+        else:
+            p = self.obtener(pid)
+            if p not in self.listos:
+                raise ErrorProceso(f"el PID {pid} no está Listo")
+            self.listos.remove(p)
         p.cambiar_estado(Estado.EJECUCION)
         self.en_ejecucion = p
         return p
